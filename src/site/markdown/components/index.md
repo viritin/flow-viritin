@@ -19,6 +19,14 @@ with getter method references, like
 property name strings. See the dedicated
 [VGrid page](vgrid.html) for details and examples.
 
+### SearchSelect
+
+A searchable single select built on the `vaadin-combo-box` web component, with
+a server side written to avoid unnecessary round trips. Lists of up to 1000
+items are filtered entirely in the browser. Larger lists and backend queries
+hit the server only when the user pauses typing. See the
+[SearchSelect page](search-select.html).
+
 ### Uploads & Downloads
 
 * **UploadFileHandler** -- Upload component with a straightforward

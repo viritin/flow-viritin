@@ -62,6 +62,7 @@ e.g. in field declaration or without declaring an extra variable. When used in a
 
 ### Fields and form components
 
+ * SearchSelect, a fast searchable single select (ComboBox without custom values). It uses the same `vaadin-combo-box` web component, but its server side is written from scratch to avoid unnecessary round trips. Lists of up to 1000 items are filtered entirely in the browser, with zero server visits while typing. Larger lists and backend queries are fetched only when the user pauses typing. Matches all typed words in any order, ignoring case and accents. [Docs](https://viritin.github.io/flow-viritin/components/search-select.html)
  * CommaSeparatedStringField to edit List<String> with Binder
  * SubListSelector to pick a List<T> from a large set of Ts with Binder (note, no re-ordering yet).
  * DeleteButton, shows confirm dialog and is styled so that one don't accidentally click it
