@@ -139,8 +139,8 @@ setNavigationFeedback(false);
 ```
 
 To tune the look, use CSS. The `--viritin-nav-pending-opacity` custom property
-sets how far the old view fades (default `0.2`). For example, `1` keeps the
-view fully visible and only moves the highlight:
+sets how far the old view fades (default `0.2`; `1` keeps the view fully
+visible and only moves the highlight). For example, a lighter fade:
 
 ```css
 html {
