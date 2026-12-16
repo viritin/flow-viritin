@@ -12,8 +12,11 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import java.util.logging.Logger;
 
 /**
@@ -42,6 +45,11 @@ import java.util.logging.Logger;
  *     <li>Using the {@link #observe(Component, SizeChangeListener)} method, your listener simply receives the
  *     {@link Dimensions} of the listened component.</li>
  * </ul>
+ * <p>
+ *     If you only need to know when the width crosses given limits, e.g. to switch between a mobile and a
+ *     desktop layout, use {@link #observeBreakpoints(Component, BreakpointListener, int...)}. It sends
+ *     an event to the server only when the width moves to another range, not on every resize.
+ * </p>
  */
 public class ResizeObserver {
 
@@ -117,6 +125,58 @@ public class ResizeObserver {
          */
         void onChange(Map<Component, Dimensions> dimensions);
     }
+
+    /**
+     * Notified when the width of an observed component moves to another range
+     * of breakpoints.
+     *
+     * @see #observeBreakpoints(Component, BreakpointListener, int...)
+     */
+    @FunctionalInterface
+    public interface BreakpointListener {
+        void onChange(BreakpointChange change);
+    }
+
+    /**
+     * The range of breakpoints the width of a component is in.
+     *
+     * @param component   the observed component
+     * @param breakpoints the breakpoints, in CSS pixels, in ascending order
+     * @param index       the number of breakpoints the width is at or above:
+     *                    0 if the component is narrower than the first
+     *                    breakpoint, {@code breakpoints.size()} if it is at
+     *                    least as wide as the last one
+     * @param width       the content box width of the component, in CSS
+     *                    pixels, when the range changed. Not updated while
+     *                    the width stays in the same range.
+     */
+    public record BreakpointChange(Component component, List<Integer> breakpoints, int index, int width) {
+
+        /**
+         * @param breakpoint one of the observed breakpoints
+         * @return true if the component is at least as wide as the given
+         * breakpoint
+         * @throws IllegalArgumentException if the breakpoint is not observed
+         */
+        public boolean isAtLeast(int breakpoint) {
+            int i = breakpoints.indexOf(breakpoint);
+            if (i < 0) {
+                throw new IllegalArgumentException(breakpoint + " is not one of the observed breakpoints " + breakpoints);
+            }
+            return index > i;
+        }
+
+        /**
+         * @param breakpoint one of the observed breakpoints
+         * @return true if the component is narrower than the given breakpoint
+         * @throws IllegalArgumentException if the breakpoint is not observed
+         */
+        public boolean isNarrowerThan(int breakpoint) {
+            return !isAtLeast(breakpoint);
+        }
+    }
+
+    private int nextBreakpointObserverId = 0;
 
     private record ObservationGroup(int groupId, Component[] components, MultiSizeChangeListener listener) {}
 
@@ -460,6 +520,93 @@ public class ResizeObserver {
                     }
                     """, groupId);
         };
+    }
+
+    /**
+     * Observes the width of a component against the given breakpoints. The
+     * listener is notified with the initial range, and after that only when
+     * the width moves to another range, e.g. from below 600 pixels to
+     * between 600 and 900 pixels. The browser compares the width, so resizing
+     * within a range causes no traffic to the server, which makes this much
+     * lighter than {@link #addResizeListener(Component, ComponentEventListener)}
+     * for switching between layouts.
+     * <pre>{@code
+     * ResizeObserver.get().observeBreakpoints(layout, change -> {
+     *     if (change.isNarrowerThan(600)) {
+     *         showMobileLayout();
+     *     } else {
+     *         showDesktopLayout();
+     *     }
+     * }, 600);
+     * }</pre>
+     * <p>
+     * The width is the content box width of the component. The observation
+     * survives detaching and attaching the component again; the listener is
+     * then notified only if the range has changed meanwhile.
+     * </p>
+     *
+     * @param component   the component to observe
+     * @param listener    the listener notified when the range changes
+     * @param breakpoints the widths, in CSS pixels, where the range changes,
+     *                    in any order
+     * @return a registration to stop observing
+     */
+    public Registration observeBreakpoints(Component component, BreakpointListener listener, int... breakpoints) {
+        if (breakpoints.length == 0) {
+            throw new IllegalArgumentException("At least one breakpoint is needed");
+        }
+        int[] sorted = IntStream.of(breakpoints).distinct().sorted().toArray();
+        List<Integer> breakpointList = IntStream.of(sorted).boxed().toList();
+        int id = nextBreakpointObserverId++;
+        String key = "_viritinBreakpointObserver" + id;
+        String eventName = "viritin-breakpoint-" + id;
+        Element element = component.getElement();
+        int[] lastIndex = {-1};
+
+        DomListenerRegistration domRegistration = element.addEventListener(eventName, e -> {
+                    int index = e.getEventData().get("event.detail.index").asInt();
+                    int width = e.getEventData().get("event.detail.width").asInt();
+                    if (index != lastIndex[0]) {
+                        lastIndex[0] = index;
+                        listener.onChange(new BreakpointChange(component, breakpointList, index, width));
+                    }
+                })
+                .addEventData("event.detail.index")
+                .addEventData("event.detail.width");
+
+        // (Re)creates the browser side observer, which reports the initial range at once
+        Runnable start = () -> element.executeJs("""
+                const key = $0;
+                const eventName = $1;
+                const breakpoints = JSON.parse($2);
+                if (this[key]) {
+                    this[key].disconnect();
+                }
+                let last = -1;
+                this[key] = new ResizeObserver(entries => {
+                    const width = entries[entries.length - 1].contentRect.width;
+                    let index = 0;
+                    while (index < breakpoints.length && width >= breakpoints[index]) {
+                        index++;
+                    }
+                    if (index !== last) {
+                        last = index;
+                        this.dispatchEvent(new CustomEvent(eventName,
+                            {detail: {index: index, width: Math.round(width)}}));
+                    }
+                });
+                this[key].observe(this);
+                """, key, eventName, Arrays.toString(sorted));
+        if (component.isAttached()) {
+            start.run();
+        }
+        Registration attachRegistration = component.addAttachListener(e -> start.run());
+
+        return Registration.once(() -> {
+            domRegistration.remove();
+            attachRegistration.remove();
+            element.executeJs("if (this[$0]) { this[$0].disconnect(); delete this[$0]; }", key);
+        });
     }
 
     /**

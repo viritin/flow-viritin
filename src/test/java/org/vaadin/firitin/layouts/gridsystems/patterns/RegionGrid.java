@@ -2,9 +2,10 @@ package org.vaadin.firitin.layouts.gridsystems.patterns;
 
 import com.vaadin.flow.component.AttachEvent;
 import com.vaadin.flow.component.Component;
-import com.vaadin.flow.signals.Signal;
+import com.vaadin.flow.shared.Registration;
 import org.vaadin.firitin.components.cssgrid.Area;
 import org.vaadin.firitin.components.cssgrid.CssGrid;
+import org.vaadin.firitin.util.ResizeObserver;
 
 import java.util.EnumMap;
 import java.util.Locale;
@@ -25,11 +26,13 @@ import java.util.Optional;
  * </p>
  * <p>
  * Layouts can be stacked to a single column when the layout itself is
- * narrower than a given width, see {@link #setStackBelow(int)}. The width is
- * reported by the browser after rendering, so the first render is stacked
- * and each change of the arrangement takes a server round trip. CSS can not
- * do this in the browser for a layout defined in Java, as inline styles can
- * not hold container queries.
+ * narrower than a given width, see {@link #setStackBelow(int)}. The browser
+ * reports only when the width crosses that limit
+ * ({@link ResizeObserver#observeBreakpoints(Component, ResizeObserver.BreakpointListener, int...)}),
+ * so resizing causes no server traffic otherwise. Still, the first render is
+ * stacked, and each change of the arrangement takes a server round trip. CSS
+ * can not do this in the browser for a layout defined in Java, as inline
+ * styles can not hold container queries.
  * </p>
  *
  * @param <R> an enum of the regions, in reading order
@@ -40,7 +43,7 @@ public abstract class RegionGrid<R extends Enum<R>> extends CssGrid {
     private final Map<R, Component> components;
     private int stackBelow;
     private Boolean stacked;
-    private boolean observingSize;
+    private Registration breakpointRegistration;
 
     protected RegionGrid(Class<R> regionType) {
         this.components = new EnumMap<>(regionType);
@@ -50,17 +53,23 @@ public abstract class RegionGrid<R extends Enum<R>> extends CssGrid {
     @Override
     protected void onAttach(AttachEvent attachEvent) {
         super.onAttach(attachEvent);
-        if (!observingSize) {
-            // registered on attach, as subclass fields are not yet set in the constructor
-            observingSize = true;
-            Signal.effect(this, () -> {
-                int width = getElement().sizeSignal().get().width();
-                boolean narrow = stackBelow > 0 && width < stackBelow;
-                if (stacked == null || stacked != narrow) {
-                    stacked = narrow;
-                    arrange(narrow);
-                }
-            });
+        // the observation itself survives detach and re-attach
+        if (breakpointRegistration == null) {
+            observeWidth();
+        }
+    }
+
+    private void observeWidth() {
+        if (breakpointRegistration != null) {
+            breakpointRegistration.remove();
+            breakpointRegistration = null;
+        }
+        if (stackBelow > 0 && isAttached()) {
+            breakpointRegistration = ResizeObserver.of(getUI().orElseThrow())
+                    .observeBreakpoints(this, change -> {
+                        stacked = change.isNarrowerThan(stackBelow);
+                        arrange(stacked);
+                    }, stackBelow);
         }
     }
 
@@ -118,8 +127,9 @@ public abstract class RegionGrid<R extends Enum<R>> extends CssGrid {
      */
     public void setStackBelow(int pixels) {
         this.stackBelow = pixels;
-        stacked = null; // re-evaluated by the size effect
+        stacked = null; // known again when the browser reports the width
         arrange(isStacked());
+        observeWidth();
     }
 
     /**

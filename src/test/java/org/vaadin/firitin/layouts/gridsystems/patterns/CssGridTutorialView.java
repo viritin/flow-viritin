@@ -13,6 +13,7 @@ import com.vaadin.flow.dom.Style;
 import com.vaadin.flow.router.Route;
 import org.vaadin.firitin.components.cssgrid.CssGrid;
 import org.vaadin.firitin.components.cssgrid.CssGrid.EmptyColumns;
+import org.vaadin.firitin.util.ResizeObserver;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -144,8 +145,16 @@ public class CssGridTutorialView extends VerticalLayout {
             setPadding(false);
             SidebarLayout layout = new SidebarLayout(region("Sidebar"), region("Content", 6));
             layout.setId("sidebar-layout");
+            // shows that the server hears only of crossing the breakpoints, not every resize
+            Span changes = new Span();
+            changes.setId("breakpoint-changes");
+            int[] count = {0};
+            ResizeObserver.get().observeBreakpoints(layout, change -> changes.setText(
+                    "Breakpoint changes: " + (++count[0]) + ", now " + change.width() + "px, "
+                            + (change.isAtLeast(SidebarLayout.DEFAULT_STACK_BELOW) ? "side by side" : "stacked")),
+                    SidebarLayout.DEFAULT_STACK_BELOW);
             add(new Checkbox("Sidebar on the end side", e -> layout.setSidebarSide(
-                    e.getValue() ? SidebarLayout.Side.END : SidebarLayout.Side.START)), layout);
+                    e.getValue() ? SidebarLayout.Side.END : SidebarLayout.Side.START)), changes, layout);
         }
     }
 
