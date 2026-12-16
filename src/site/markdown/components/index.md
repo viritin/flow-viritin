@@ -47,6 +47,9 @@ hit the server only when the user pauses typing. See the
 
 * **RichText** -- Display HTML or Markdown content.
 * **CustomLayout** -- Render raw HTML while placing Vaadin components inside.
+* **[CssGrid](css-grid.html)** -- CSS Grid layout with a typed Java API:
+  responsive columns without breakpoints, named areas, subgrid, and cell
+  click/drop events for interactive boards and planners.
 * **BorderLayout** -- Swing-style layout implemented with CSS Grid.
 * **[PagingGrid](paging-grid.html)** -- Traditional paging for Grid, with an
   optional total count and a customisable pagination bar.

@@ -32,6 +32,7 @@
             <item name="VGrid" href="components/vgrid.html"/>
             <item name="PagingGrid" href="components/paging-grid.html"/>
             <item name="PaginationBar" href="components/pagination-bar.html"/>
+            <item name="CssGrid" href="components/css-grid.html"/>
             <item name="PrintPdfButton" href="components/print-pdf-button.html"/>
             <item name="SearchSelect" href="components/search-select.html"/>
             <item name="LocalizedField" href="components/localized-field.html"/>
