@@ -1,0 +1,6 @@
+/* CssGrid.setBreakoutColumns: children go to the middle column by default.
+   :where() keeps specificity at zero, so any other rule (and inline styles
+   written by GridCell) win. */
+:where(.viritin-cssgrid-breakout) > * {
+    grid-column: content;
+}

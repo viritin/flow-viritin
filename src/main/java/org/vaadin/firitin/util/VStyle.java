@@ -558,4 +558,165 @@ public class VStyle implements Style {
             setLineHeight(null);
         }
     }
+
+    // Grid properties (not covered by Flow's Style)
+
+    /**
+     * Sets the CSS {@code grid-template-columns} property.
+     *
+     * @param value the column track sizes, e.g. {@code "10rem 1fr"}, or {@code null} to clear the property
+     * @return this, for chaining
+     */
+    public VStyle setGridTemplateColumns(String value) {
+        return setOrRemove("grid-template-columns", value);
+    }
+
+    /**
+     * Sets the CSS {@code grid-template-rows} property.
+     *
+     * @param value the row track sizes, or {@code null} to clear the property
+     * @return this, for chaining
+     */
+    public VStyle setGridTemplateRows(String value) {
+        return setOrRemove("grid-template-rows", value);
+    }
+
+    /**
+     * Sets the CSS {@code grid-template-areas} property.
+     *
+     * @param value the named areas, e.g. {@code "\"head head\" \"nav main\""}, or {@code null} to clear the property
+     * @return this, for chaining
+     */
+    public VStyle setGridTemplateAreas(String value) {
+        return setOrRemove("grid-template-areas", value);
+    }
+
+    /**
+     * Sets the CSS {@code grid-auto-rows} property.
+     *
+     * @param value the size of implicitly created rows, or {@code null} to clear the property
+     * @return this, for chaining
+     */
+    public VStyle setGridAutoRows(String value) {
+        return setOrRemove("grid-auto-rows", value);
+    }
+
+    /**
+     * Sets the CSS {@code grid-auto-columns} property.
+     *
+     * @param value the size of implicitly created columns, or {@code null} to clear the property
+     * @return this, for chaining
+     */
+    public VStyle setGridAutoColumns(String value) {
+        return setOrRemove("grid-auto-columns", value);
+    }
+
+    /**
+     * Sets the CSS {@code grid-auto-flow} property.
+     *
+     * @param value the placement algorithm, e.g. {@code "row dense"}, or {@code null} to clear the property
+     * @return this, for chaining
+     */
+    public VStyle setGridAutoFlow(String value) {
+        return setOrRemove("grid-auto-flow", value);
+    }
+
+    /**
+     * Sets the CSS {@code grid-column-start} property.
+     *
+     * @param value the column line where an item starts, or e.g. {@code "span 2"}, or {@code null} to clear the property
+     * @return this, for chaining
+     */
+    public VStyle setGridColumnStart(String value) {
+        return setOrRemove("grid-column-start", value);
+    }
+
+    /**
+     * Sets the CSS {@code grid-column-end} property.
+     *
+     * @param value the column line where an item ends, or e.g. {@code "span 2"}, or {@code null} to clear the property
+     * @return this, for chaining
+     */
+    public VStyle setGridColumnEnd(String value) {
+        return setOrRemove("grid-column-end", value);
+    }
+
+    /**
+     * Sets the CSS {@code grid-row-start} property.
+     *
+     * @param value the row line where an item starts, or e.g. {@code "span 2"}, or {@code null} to clear the property
+     * @return this, for chaining
+     */
+    public VStyle setGridRowStart(String value) {
+        return setOrRemove("grid-row-start", value);
+    }
+
+    /**
+     * Sets the CSS {@code grid-row-end} property.
+     *
+     * @param value the row line where an item ends, or e.g. {@code "span 2"}, or {@code null} to clear the property
+     * @return this, for chaining
+     */
+    public VStyle setGridRowEnd(String value) {
+        return setOrRemove("grid-row-end", value);
+    }
+
+    /**
+     * Sets the CSS {@code grid-area} property.
+     *
+     * @param value the named area (or line shorthand) of an item, or {@code null} to clear the property
+     * @return this, for chaining
+     */
+    public VStyle setGridArea(String value) {
+        return setOrRemove("grid-area", value);
+    }
+
+    /**
+     * Sets the CSS {@code justify-self} property.
+     *
+     * @param value the inline-direction alignment of an item in its grid area, e.g. {@code "end"}, or {@code null} to clear the property
+     * @return this, for chaining
+     */
+    public VStyle setJustifySelf(String value) {
+        return setOrRemove("justify-self", value);
+    }
+
+    /**
+     * Sets the CSS {@code justify-items} property.
+     *
+     * @param value the default inline-direction alignment of the items of a grid, or {@code null} to clear the property
+     * @return this, for chaining
+     */
+    public VStyle setJustifyItems(String value) {
+        return setOrRemove("justify-items", value);
+    }
+
+    /**
+     * Sets the CSS {@code row-gap} property.
+     *
+     * @param value the space between rows, or {@code null} to clear the property
+     * @return this, for chaining
+     */
+    public VStyle setRowGap(String value) {
+        return setOrRemove("row-gap", value);
+    }
+
+    /**
+     * Sets the CSS {@code column-gap} property.
+     *
+     * @param value the space between columns, or {@code null} to clear the property
+     * @return this, for chaining
+     */
+    public VStyle setColumnGap(String value) {
+        return setOrRemove("column-gap", value);
+    }
+
+    private VStyle setOrRemove(String name, String value) {
+        if (value == null) {
+            wrapped.remove(name);
+        } else {
+            wrapped.set(name, value);
+        }
+        return this;
+    }
 }
