@@ -28,11 +28,31 @@ public class BrowserCookie {
     }
 
     public static void setCookie(String key, String value, LocalDateTime expirationTime) {
+        writeCookie(key, value, null, expirationTime);
+    }
 
-        String expires = toCookieGMTDate(expirationTime);
-        getPage().executeJs(
-                String.format("document.cookie = \"%s=%s; expires=%s\";", key, value, expires));
+    public static void setCookie(String key, String value, String path, LocalDateTime expirationTime) {
+        writeCookie(key, value, path, expirationTime);
+    }
 
+    public static void setCookie(String key, String value, String path) {
+        writeCookie(key, value, path, null);
+    }
+
+    /**
+     * Writes the cookie. The key, value and attributes are passed to the
+     * browser as parameters, never as part of the JavaScript source, so they
+     * can not inject script.
+     */
+    private static void writeCookie(String key, String value, String path, LocalDateTime expirationTime) {
+        StringBuilder attributes = new StringBuilder();
+        if (path != null) {
+            attributes.append("; path=").append(path);
+        }
+        if (expirationTime != null) {
+            attributes.append("; expires=").append(toCookieGMTDate(expirationTime));
+        }
+        getPage().executeJs("document.cookie = $0 + '=' + $1 + $2;", key, value, attributes.toString());
     }
 
     private static Page getPage() {
@@ -47,40 +67,20 @@ public class BrowserCookie {
 
     private static String toCookieGMTDate(LocalDateTime expirationTime) {
         ZonedDateTime zdt = ZonedDateTime.of(expirationTime, ZoneOffset.UTC);
-        String expires = zdt.format(DateTimeFormatter.RFC_1123_DATE_TIME);
-        return expires;
-    }
-
-    public static void setCookie(String key, String value, String path, LocalDateTime expirationTime) {
-
-        String expires = toCookieGMTDate(expirationTime);
-
-        getPage().executeJs(String.format(
-                "document.cookie = \"%s=%s; path=%s\"; Expires=%s\";", key, value, path, expires
-        ));
-    }
-
-    public static void setCookie(String key, String value, String path) {
-        getPage().executeJs(String.format(
-                "document.cookie = \"%s=%s; path=%s\";", key, value, path
-        ));
+        return zdt.format(DateTimeFormatter.RFC_1123_DATE_TIME);
     }
 
     public static void detectCookieValue(String key, final Callback callback) {
-        UI.getCurrent().getElement().executeJs(""
-                + "var keyEq = \"" + key + "=\";"
-                + "var ca = document.cookie.split(\";\");\n"
-                + "for (var i = 0; i < ca.length; i++) {\n"
-                + "  let c = ca[i];\n"
-                + "  while (c.charAt(0) == \" \") c = c.substring(1, c.length);\n"
-                + "  if (c.indexOf(keyEq) == 0) {\n"
-                + "    return c.substring(keyEq.length, c.length);\n"
-                + "  }\n"
-                + "}"
-                + "return \"\";")
-                .then(String.class, cookieValue -> {
-                    callback.onValueDetected(cookieValue);
-                });
+        getUI().getElement().executeJs("""
+                        const keyEq = $0 + '=';
+                        for (let c of document.cookie.split(';')) {
+                          c = c.trimStart();
+                          if (c.startsWith(keyEq)) {
+                            return c.substring(keyEq.length);
+                          }
+                        }
+                        return '';""", key)
+                .then(String.class, callback::onValueDetected);
     }
 
     /**

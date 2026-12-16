@@ -29,6 +29,10 @@ public class BrowserCookieTestView extends Div {
             });
         });
         
-        add(value, setCookie, detect);
+        VButton setWithPathAndExpiration = new VButton().withText("Set Cookie with path and expiration").withClickListener(e -> {
+            BrowserCookie.setCookie("test.cookie", value.getValue(), "/", LocalDateTime.now().plusDays(1));
+        });
+
+        add(value, setCookie, setWithPathAndExpiration, detect);
     }
 }
