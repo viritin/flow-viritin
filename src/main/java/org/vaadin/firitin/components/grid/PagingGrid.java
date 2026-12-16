@@ -1,135 +1,194 @@
 package org.vaadin.firitin.components.grid;
 
-import com.vaadin.flow.component.ClickEvent;
-import com.vaadin.flow.component.ComponentEventListener;
 import com.vaadin.flow.component.UI;
-import com.vaadin.flow.component.button.Button;
-import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.grid.FooterRow;
-import com.vaadin.flow.component.grid.Grid;
-import com.vaadin.flow.component.grid.GridSortOrder;
 import com.vaadin.flow.component.grid.HeaderRow;
-import com.vaadin.flow.component.html.Span;
-import com.vaadin.flow.component.icon.VaadinIcon;
-import com.vaadin.flow.data.event.SortEvent;
 import com.vaadin.flow.dom.Element;
-import org.vaadin.firitin.components.button.VButton;
-import org.vaadin.firitin.components.orderedlayout.VHorizontalLayout;
 
-import java.io.Serializable;
 import java.text.MessageFormat;
 import java.util.List;
 
 /**
  * A Grid which uses "traditional" paging, instead of the lazy loading while
  * scrolling commonly used in Vaadin apps.
+ * <p>
+ * The paging state and the navigation UI live in a {@link PaginationBar},
+ * shown in a header and/or footer row spanning all columns (see
+ * {@link #setPaginationBarMode(PaginationBarMode)}). The bar is available via
+ * {@link #getPaginationBar()}, e.g. to add custom actions next to the
+ * navigation buttons. A customised bar can be given with
+ * {@link #setPaginationBar(PaginationBar)}, or subclasses can override
+ * {@link #createPaginationBar()}.
  *
  * @param <T> the the of row shown in the grid
  * @author mstahv
  */
 public class PagingGrid<T> extends VGrid<T> {
 
-    private PaginationBar secondaryBar;
-    private FooterRow.FooterCell footerCell;
-    private HeaderRow.HeaderCell headerCell;
-    private MessageFormat statusMessage = new MessageFormat("Page {0}, showing {1} results per page.");
     private PaginationBarMode paginationBarMode = PaginationBarMode.TOP;
-    private PagingGrid.PagingDataProvider<T> dataProvider;
-    private PagingGrid<T>.PaginationBar paginationBar;
-    private ComponentEventListener<SortEvent<Grid<T>, GridSortOrder<T>>> sortListener = event -> {
-        if(dataProvider == null) {
-            // not yet set...
-            return;
-        }
-        // scroll to the beginning and fetch new rows (up to the implementation to read
-        // sort order from the grid)
-        setItems(dataProvider.pageRequested(paginationBar.currentPage, getPageSize()));
-    };
+    private PagingDataProvider<T> dataProvider;
+    private PaginationBar<T> paginationBar;
+    private PaginationBar<T> secondaryBar;
+    private HeaderRow.HeaderCell headerCell;
+    private FooterRow.FooterCell footerCell;
 
     public PagingGrid() {
         super();
-        init();
+        init(10);
     }
 
     public PagingGrid(Class<T> beanType) {
         super(beanType);
-        init();
+        init(10);
     }
 
     public PagingGrid(Class<T> beanType, boolean autoCreateColumns) {
         super(beanType, autoCreateColumns);
-        init();
+        init(10);
     }
 
     public PagingGrid(int pageSize) {
         super(pageSize);
-        init();
+        init(pageSize);
     }
 
-    public void setPaginationBarMode(PaginationBarMode value) {
-        if (paginationBarMode != value) {
-            paginationBarMode = value;
-            if (paginationBar != null) {
+    private void init(int pageSize) {
+        addSortListener(event -> {
+            if (dataProvider != null) {
+                // up to the implementation to read sort order from the grid
+                getPaginationBar().refresh();
+            }
+        });
+        setPageSize(pageSize);
+        setAllRowsVisible(true);
+        // columns may have been added only after setting the data provider
+        addAttachListener(e -> {
+            if (dataProvider != null && headerCell == null && footerCell == null) {
                 preparePaginationBar();
             }
-        }
-
-    }
-
-    private void init() {
-        addSortListener(this.sortListener);
-        setPageSize(10);
-        setAllRowsVisible(true);
+        });
     }
 
     /**
-     * Sets the mode of the pagination bar. The default is TOP. Also resets to first page.
+     * Sets where the pagination bar is shown. The default is TOP.
+     *
+     * @param value the mode
+     */
+    public void setPaginationBarMode(PaginationBarMode value) {
+        if (paginationBarMode != value) {
+            paginationBarMode = value;
+            if (dataProvider != null) {
+                preparePaginationBar();
+            }
+        }
+    }
+
+    public PaginationBarMode getPaginationBarMode() {
+        return paginationBarMode;
+    }
+
+    /**
+     * @return the pagination bar, which holds the paging state (current page,
+     * total results...) and the navigation UI. In {@link PaginationBarMode#BOTH}
+     * mode this is the top bar; the bottom bar mirrors it.
+     */
+    public PaginationBar<T> getPaginationBar() {
+        if (paginationBar == null) {
+            setPaginationBar(createPaginationBar());
+        }
+        return paginationBar;
+    }
+
+    /**
+     * Replaces the pagination bar, e.g. with a customised subclass. The grid
+     * configures the bar to show the fetched pages in this grid and to use the
+     * grid's page size and data provider.
+     *
+     * @param bar the new bar
+     */
+    public void setPaginationBar(PaginationBar<T> bar) {
+        PaginationBar<T> old = paginationBar;
+        paginationBar = bar;
+        bar.setPageConsumer(this::setItems);
+        bar.setPageSize(getPageSize());
+        if (old != null) {
+            bar.setStatusMessage(old.getStatusMessage());
+        }
+        if (dataProvider != null) {
+            bar.setPageProvider(dataProvider);
+        }
+        if (headerCell != null || footerCell != null) {
+            preparePaginationBar();
+        }
+    }
+
+    /**
+     * Creates the pagination bar. Override to use a customised bar.
+     *
+     * @return a new pagination bar
+     */
+    protected PaginationBar<T> createPaginationBar() {
+        return new PaginationBar<>();
+    }
+
+    /**
+     * Creates the secondary pagination bar used in
+     * {@link PaginationBarMode#BOTH} mode, which mirrors the primary bar.
+     * Override to use a customised bar.
+     *
+     * @param primary the primary bar
+     * @return a new pagination bar mirroring the primary one
+     */
+    protected PaginationBar<T> createSecondaryPaginationBar(PaginationBar<T> primary) {
+        return new PaginationBar<>(primary);
+    }
+
+    /**
+     * Places the pagination bar(s) to the header and/or footer, according to
+     * the current {@link PaginationBarMode}.
      */
     protected void preparePaginationBar() {
-        if (paginationBar == null) {
-            paginationBar = new PaginationBar(null);
-        } else {
-            // TODO figure out if could just reset always
-            paginationBar.size = null;
-            paginationBar.pages = null;
-            paginationBar.currentPage = 0;
-            paginationBar.updateState();
-        }
-        if(getColumns().isEmpty()) {
-            // no columns yet, we'll add the pagination bar later
+        if (getColumns().isEmpty()) {
+            // no columns yet, the bar is placed when attached
             return;
         }
-        // TODO remove existing header/footer row when this gets fixed
-        // https://github.com/vaadin/flow-components/issues/1538
+        PaginationBar<T> bar = getPaginationBar();
+        boolean header = paginationBarMode != PaginationBarMode.BOTTOM;
+        boolean footer = paginationBarMode != PaginationBarMode.TOP;
         if (paginationBarMode == PaginationBarMode.BOTH) {
-            addToHeader();
-            secondaryBar = new PaginationBar(paginationBar.size);
-            secondaryBar.currentPage = paginationBar.currentPage;
-            secondaryBar.updateState();
-            addToFooter();
+            if (secondaryBar == null || secondaryBar.getPrimary() != bar) {
+                secondaryBar = createSecondaryPaginationBar(bar);
+            }
         } else {
-            if (secondaryBar != null) {
-                try {
-                    secondaryBar.removeFromParent();
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
-                secondaryBar = null;
-            }
-            if (paginationBarMode == PaginationBarMode.TOP) {
-                addToHeader();
-            } else if (paginationBarMode == PaginationBarMode.BOTTOM) {
-                addToFooter();
-            }
+            secondaryBar = null;
+        }
+        // Clear unused cells first, so that a bar moving between header and
+        // footer is not in two cells at once.
+        // TODO remove the row instead when this gets fixed
+        // https://github.com/vaadin/flow-components/issues/1538
+        if (!header && headerCell != null) {
+            headerCell.setComponent(null);
+        }
+        if (!footer && footerCell != null) {
+            footerCell.setComponent(null);
+        }
+        if (header) {
+            addToHeader();
+        }
+        if (footer) {
+            addToFooter();
         }
     }
 
     protected void addToFooter() {
-        PaginationBar bar = secondaryBar == null ? paginationBar : secondaryBar;
+        PaginationBar<T> bar = secondaryBar == null ? getPaginationBar() : secondaryBar;
         if (footerCell == null) {
             uglyHackToAllowJoiningFirstFooterRowCells();
             FooterRow footerRow = appendFooterRow();
-            footerCell = footerRow.join(getColumns().toArray(new Column[0]));
+            List<Column<T>> columns = getColumns();
+            footerCell = columns.size() == 1
+                    ? footerRow.getCell(columns.get(0))
+                    : footerRow.join(columns.toArray(new Column[0]));
         }
         footerCell.setComponent(bar);
     }
@@ -150,34 +209,35 @@ public class PagingGrid<T> extends VGrid<T> {
 
     protected void addToHeader() {
         if (headerCell == null) {
+            if (getHeaderRows().isEmpty()) {
+                // The first header row is reserved for column headers and
+                // sort indicators, and its cells cannot be joined
+                appendHeaderRow();
+            }
             HeaderRow headerRow = prependHeaderRow();
-            headerCell = headerRow.join(getColumns().toArray(new Column[0]));
+            List<Column<T>> columns = getColumns();
+            headerCell = columns.size() == 1
+                    ? headerRow.getCell(columns.get(0))
+                    : headerRow.join(columns.toArray(new Column[0]));
         }
-        headerCell.setComponent(paginationBar);
+        headerCell.setComponent(getPaginationBar());
     }
 
-    public PagingGrid.PagingDataProvider<T> getPagingDataProvider() {
+    public PagingDataProvider<T> getPagingDataProvider() {
         return dataProvider;
     }
 
     /**
-     * Defines the way how data is fetched from the backend. To define the page length, use {@link #setPageSize(int)} method.
+     * Defines the way how data is fetched from the backend. To define the page
+     * length, use {@link #setPageSize(int)} method. Resets the grid to the
+     * first page and an unknown amount of results.
      *
      * @param provider the data provider that fetches data from the backend by pages.
      */
-    public void setPagingDataProvider(PagingGrid.PagingDataProvider<T> provider) {
+    public void setPagingDataProvider(PagingDataProvider<T> provider) {
         this.dataProvider = provider;
         preparePaginationBar();
-        setItems(dataProvider.pageRequested(0, getPageSize()));
-        // Make sure on the first page after resetting the data
-        if(paginationBar.currentPage != 0) {
-            paginationBar.currentPage = 0;
-            paginationBar.updateState();
-            if(secondaryBar != null) {
-                secondaryBar.currentPage = 0;
-                secondaryBar.updateState();
-            }
-        }
+        getPaginationBar().setPageProvider(provider);
     }
 
     /**
@@ -189,19 +249,14 @@ public class PagingGrid<T> extends VGrid<T> {
      * @param totalResults the amount of results
      */
     public void setTotalResults(long totalResults) {
-        paginationBar.setSize(totalResults);
-        paginationBar.updateState();
-        if (secondaryBar != null) {
-            secondaryBar.setSize(totalResults);
-            secondaryBar.updateState();
-        }
+        getPaginationBar().setTotalResults(totalResults);
     }
 
     @Override
     public void setPageSize(int pageSize) {
         super.setPageSize(pageSize);
         if (paginationBar != null) {
-            paginationBar.fetchPage();
+            paginationBar.setPageSize(pageSize);
         }
     }
 
@@ -212,20 +267,19 @@ public class PagingGrid<T> extends VGrid<T> {
      * @param statusMessage the message
      */
     public void setStatusMessage(MessageFormat statusMessage) {
-        this.statusMessage = statusMessage;
-        if (paginationBar != null) {
-            paginationBar.updateState();
-            if (secondaryBar != null) {
-                secondaryBar.updateState();
-            }
-        }
+        getPaginationBar().setStatusMessage(statusMessage);
     }
 
     public enum PaginationBarMode {
         TOP, BOTTOM, BOTH
     }
 
-    public interface PagingDataProvider<T> extends Serializable {
+    /**
+     * Fetches pages for the grid.
+     *
+     * @param <T> the type of rows
+     */
+    public interface PagingDataProvider<T> extends PaginationBar.PageProvider<T> {
 
         /**
          * Returns one page from the database.
@@ -234,141 +288,7 @@ public class PagingGrid<T> extends VGrid<T> {
          * @param pageSize the number of results on a page
          * @return the result list
          */
+        @Override
         List<T> pageRequested(long page, int pageSize);
-    }
-
-    class PaginationBar extends VHorizontalLayout {
-
-        private static final long serialVersionUID = 7799263034212965499L;
-        private final Span status = new Span();
-        private Long size;
-        private long currentPage;
-        private Long pages;
-        private Button first, last, next, previous;
-        private VHorizontalLayout pageBtns = new VHorizontalLayout();
-
-        public PaginationBar(Long size) {
-            setSize(size);
-            initButtons();
-            updateState();
-            add(first, previous);
-            space().withComponents(pageBtns, status).space();
-            add(next, last);
-            alignAll(Alignment.CENTER);
-            withFullWidth();
-        }
-
-        private void updateState() {
-
-            final boolean hasPrev = currentPage > 0;
-            first.setEnabled(hasPrev);
-            previous.setEnabled(hasPrev);
-            if (sizeKnown()) {
-                final boolean hasNext = currentPage < pages - 1;
-                last.setVisible(true);
-                last.setEnabled(hasNext);
-                next.setEnabled(hasNext);
-                pageBtns.removeAll();
-                long start, end;
-                if (pages < 10) {
-                    start = 0;
-                    end = pages;
-                } else {
-                    start = currentPage - 4;
-                    if (start < 0) {
-                        start = 0;
-                    }
-                    end = start + 9;
-                    if (end > pages) {
-                        end = pages;
-                    }
-                    if (end - start < 10) {
-                        start = end - 9;
-                    }
-                }
-                for (long i = start; i < end; i++) {
-                    long finalI = i;
-                    VButton btn = new VButton("" + (i + 1), e -> {
-                        currentPage = finalI;
-                        fetchPage();
-                    }).withEnabled(currentPage != i);
-                    btn.withThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE, ButtonVariant.LUMO_SMALL);
-                    pageBtns.add(btn);
-                }
-                status.setVisible(false);
-                pageBtns.setVisible(true);
-
-            } else {
-                last.setEnabled(false);
-                next.setEnabled(true);
-                status.setVisible(true);
-                status.setText(statusMessage.format(new Object[]{
-                        (currentPage + 1),
-                        getPageSize()
-                }));
-                pageBtns.setVisible(false);
-            }
-        }
-
-        private void initButtons() {
-            first = new VButton(VaadinIcon.FAST_BACKWARD.create(), e -> handleClick(e));
-            last = new VButton(VaadinIcon.FAST_FORWARD.create(), e -> handleClick(e));
-            next = new VButton(VaadinIcon.FORWARD.create(), e -> handleClick(e));
-            previous = new VButton(VaadinIcon.BACKWARDS.create(), e -> handleClick(e));
-        }
-
-        private void handleClick(ClickEvent<Button> event) {
-            if (event.getSource() == first) {
-                currentPage = 0;
-            } else if (event.getSource() == last) {
-                currentPage = pages - 1;
-            } else if (event.getSource() == next) {
-                currentPage++;
-            } else if (event.getSource() == previous) {
-                currentPage--;
-            }
-            fetchPage();
-            if (secondaryBar != null) {
-                if (PaginationBar.this == paginationBar) {
-                    secondaryBar.currentPage = currentPage;
-                    secondaryBar.updateState();
-                } else {
-                    paginationBar.currentPage = currentPage;
-                    paginationBar.updateState();
-                }
-            }
-        }
-
-        void fetchPage() {
-            List<T> page = dataProvider.pageRequested(currentPage, getPageSize());
-            if (page.size() > 0) {
-                setItems(page);
-                if (page.size() < getPageSize()) {
-                    setSize(page.size() + currentPage * getPageSize());
-                }
-            } else {
-                setSize(currentPage * getPageSize());
-                if (currentPage > 0) {
-                    currentPage--;
-                }
-            }
-            updateState();
-        }
-
-        public long getSize() {
-            return size;
-        }
-
-        void setSize(Long s) {
-            this.size = s;
-            if (sizeKnown()) {
-                pages = (long) Math.ceil(1.0 * size / getPageSize());
-            }
-        }
-
-        private boolean sizeKnown() {
-            return size != null;
-        }
-
     }
 }

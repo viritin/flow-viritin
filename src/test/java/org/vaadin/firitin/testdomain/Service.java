@@ -107,7 +107,8 @@ public class Service {
         if(!asc) {
         	Collections.reverse(pagedBase);
         }
-        return pagedBase.subList((int) start, end);
+        // a copy: the shared list is re-sorted in place by the next call
+        return new ArrayList<>(pagedBase.subList((int) start, end));
 	}
 
 }

@@ -4,6 +4,7 @@ import com.vaadin.browserless.BrowserlessUIContext;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.grid.GridSortOrder;
+import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.Icon;
 import com.vaadin.flow.component.icon.VaadinIcon;
@@ -350,5 +351,199 @@ class PagingGridTest {
             click(ui, next(bar));
             assertEquals(IntStream.range(10, 20).boxed().toList(), shownIds(grid));
         });
+    }
+
+    @Test
+    void bothModeCanBeSwitchedBackToSingleBar() {
+        PagingGrid<Item> g = newGrid();
+        g.setPaginationBarMode(PagingGrid.PaginationBarMode.BOTH);
+        inUI(g, (ui, grid) -> {
+            grid.setPagingDataProvider(new Backend(35));
+            assertEquals(2, bars(ui, grid).size());
+            grid.setPaginationBarMode(PagingGrid.PaginationBarMode.TOP);
+            assertEquals(1, bars(ui, grid).size());
+            assertTrue(grid.getPaginationBar().isAttached());
+        });
+    }
+
+    // ---- fixed along the PaginationBar refactoring (#83) --------------------
+
+    public record SingleColumn(int id) {
+    }
+
+    @Test
+    void singleColumnGrid() {
+        PagingGrid<SingleColumn> grid = new PagingGrid<>(SingleColumn.class);
+        try (BrowserlessUIContext ui = BrowserlessUIContext.forComponent(() -> grid)) {
+            grid.setPagingDataProvider((page, pageSize) -> IntStream.range(0, 35)
+                    .skip(page * pageSize).limit(pageSize).mapToObj(SingleColumn::new).toList());
+            ui.test(grid.getPaginationBar().getNextButton()).click();
+            assertEquals(10, grid.getListDataView().getItems().findFirst().orElseThrow().id());
+        }
+    }
+
+    @Test
+    void pageSizeConstructorIsRespected() {
+        PagingGrid<Item> grid = new PagingGrid<>(25);
+        grid.addColumn(Item::id);
+        grid.addColumn(Item::name);
+        inUI(grid, (ui, g) -> {
+            g.setPagingDataProvider(new Backend(100));
+            assertEquals(25, g.getPageSize());
+            assertEquals(25, shownIds(g).size());
+        });
+    }
+
+    @Test
+    void columnsAddedAfterDataProviderStillGetTheBar() {
+        PagingGrid<Item> grid = new PagingGrid<>();
+        grid.setPagingDataProvider(new Backend(35));
+        grid.addColumn(Item::id);
+        grid.addColumn(Item::name);
+        inUI(grid, (ui, g) -> {
+            click(ui, next(bar(ui, g)));
+            assertEquals(IntStream.range(10, 20).boxed().toList(), shownIds(g));
+        });
+    }
+
+    @Test
+    void emptyDataAfterResetIsShownAsEmpty() {
+        inUI(newGrid(), (ui, grid) -> {
+            grid.setPagingDataProvider(new Backend(35));
+            grid.setPagingDataProvider(new Backend(0));
+            assertTrue(shownIds(grid).isEmpty());
+        });
+    }
+
+    @Test
+    void pageCountFollowsPageSize() {
+        inUI(newGrid(), (ui, grid) -> {
+            grid.setPagingDataProvider(new Backend(40));
+            grid.setTotalResults(40);
+            assertEquals(List.of("1", "2", "3", "4"), pageButtons(ui, bar(ui, grid)));
+            grid.setPageSize(20);
+            assertEquals(List.of("1", "2"), pageButtons(ui, bar(ui, grid)));
+        });
+    }
+
+    // ---- the pagination bar API (#83) ----------------------------------------
+
+    @Test
+    void paginationBarExposesState() {
+        inUI(newGrid(), (ui, grid) -> {
+            grid.setPagingDataProvider(new Backend(95));
+            PaginationBar<Item> bar = grid.getPaginationBar();
+            List<Long> notified = new ArrayList<>();
+            bar.addStateChangeListener(e -> notified.add(e.getCurrentPage()));
+
+            bar.setCurrentPage(3);
+            assertEquals(3, bar.getCurrentPage());
+            assertEquals(IntStream.range(30, 40).boxed().toList(), shownIds(grid));
+            assertEquals(List.of(3L), notified);
+            assertEquals(null, bar.getPageCount());
+
+            grid.setTotalResults(95);
+            assertEquals(10L, bar.getPageCount());
+        });
+    }
+
+    @Test
+    void customComponentsCanBeAddedToTheBar() {
+        inUI(newGrid(), (ui, grid) -> {
+            grid.setPagingDataProvider(new Backend(35));
+            List<Long> exported = new ArrayList<>();
+            PaginationBar<Item> bar = grid.getPaginationBar();
+            bar.add(new Button("Export page", e -> exported.add(bar.getCurrentPage())));
+
+            click(ui, next(bar));
+            click(ui, ui.find(Button.class).from(grid).withText("Export page").single());
+            assertEquals(List.of(1L), exported);
+        });
+    }
+
+    /** A bar customised by subclassing, e.g. to show page buttons differently. */
+    static class BracketBar extends PaginationBar<Item> {
+        @Override
+        protected Component createPageButton(long page, boolean current) {
+            return new Button(current ? "[" + (page + 1) + "]" : "" + (page + 1),
+                    e -> setCurrentPage(page));
+        }
+
+        @Override
+        protected String formatStatus(long page, int pageSize) {
+            return "p" + (page + 1);
+        }
+    }
+
+    @Test
+    void customisedBarViaSetter() {
+        inUI(newGrid(), (ui, grid) -> {
+            grid.setPagingDataProvider(new Backend(35));
+            click(ui, next(bar(ui, grid)));
+
+            BracketBar custom = new BracketBar();
+            grid.setPaginationBar(custom);
+
+            assertEquals(custom, bar(ui, grid));
+            assertEquals("p1", status(ui, custom), "a new bar starts from the first page");
+            grid.setTotalResults(35);
+            assertEquals(1, ui.find(Button.class).from(custom).withText("[1]").all().size());
+            click(ui, ui.find(Button.class).from(custom).withText("3").single());
+            assertEquals(IntStream.range(20, 30).boxed().toList(), shownIds(grid));
+        });
+    }
+
+    @Test
+    void customisedBarViaSubclass() {
+        PagingGrid<Item> g = new PagingGrid<>(Item.class) {
+            @Override
+            protected PaginationBar<Item> createPaginationBar() {
+                return new BracketBar();
+            }
+        };
+        g.setPaginationBarMode(PagingGrid.PaginationBarMode.BOTH);
+        inUI(g, (ui, grid) -> {
+            grid.setPagingDataProvider(new Backend(35));
+            assertTrue(grid.getPaginationBar() instanceof BracketBar);
+            List<HorizontalLayout> bars = bars(ui, grid);
+            assertEquals("p1", status(ui, bars.get(0)));
+            // the default secondary bar mirrors the custom primary bar
+            assertEquals("Page 1, showing 10 results per page.", status(ui, bars.get(1)));
+        });
+    }
+
+    @Test
+    void standaloneBarWithAnyComponent() {
+        Backend backend = new Backend(25);
+        Div list = new Div();
+        PaginationBar<Item> bar = new PaginationBar<>(backend, items -> {
+            list.removeAll();
+            items.forEach(i -> list.add(new Span(i.name())));
+        });
+        bar.setPageSize(20);
+        assertEquals(20, list.getChildren().count());
+
+        bar.getNextButton().click();
+        assertEquals(5, list.getChildren().count());
+        assertEquals(25L, bar.getTotalResults());
+        assertFalse(bar.getNextButton().isEnabled());
+    }
+
+    @Test
+    void mirrorBarFollowsAndControlsThePrimary() {
+        Div list = new Div();
+        PaginationBar<Item> primary = new PaginationBar<>(new Backend(35),
+                items -> list.getElement().setText(items.get(0).name()));
+        PaginationBar<Item> mirror = new PaginationBar<>(primary);
+        try (BrowserlessUIContext ui = BrowserlessUIContext.forComponent(() -> new Div(primary, list, mirror))) {
+            click(ui, mirror.getNextButton());
+            assertEquals(1, primary.getCurrentPage());
+            assertEquals("Item 10", list.getText());
+            assertEquals("Page 2, showing 10 results per page.", status(ui, mirror));
+
+            primary.setCurrentPage(0);
+            assertFalse(mirror.getPreviousButton().isEnabled());
+            assertEquals("Page 1, showing 10 results per page.", status(ui, mirror));
+        }
     }
 }
