@@ -107,6 +107,32 @@ public class CssGrid extends Div {
     }
 
     /**
+     * What a responsive column template ({@link #setResponsiveColumns(String, EmptyColumns)})
+     * does with the columns that would fit, but have no components, e.g.
+     * three cards in a row that has room for four.
+     */
+    public enum EmptyColumns {
+        /**
+         * Keeps the empty columns, so all components keep the same width
+         * however many there are. Good for a gallery or a shelf that fills
+         * up over time. CSS {@code repeat(auto-fill, ...)}.
+         */
+        KEEP("auto-fill"),
+        /**
+         * Collapses the empty columns, so the components stretch to fill the
+         * row. Good for a few cards that should use the whole width. CSS
+         * {@code repeat(auto-fit, ...)}.
+         */
+        COLLAPSE("auto-fit");
+
+        private final String repeatKeyword;
+
+        EmptyColumns(String repeatKeyword) {
+            this.repeatKeyword = repeatKeyword;
+        }
+    }
+
+    /**
      * Values for the {@code justify-self} (component) and {@code justify-items}
      * (layout) properties, which align components horizontally (in the inline
      * direction) inside their grid area.
@@ -172,8 +198,20 @@ public class CssGrid extends Div {
      * @param minimumColumnWidth a CSS length, e.g. "240px" or "15rem"
      */
     public void setResponsiveColumns(String minimumColumnWidth) {
-        setTemplateColumns("repeat(auto-fill, minmax(min(100%%, %s), 1fr))"
-                .formatted(minimumColumnWidth));
+        setResponsiveColumns(minimumColumnWidth, EmptyColumns.KEEP);
+    }
+
+    /**
+     * Like {@link #setResponsiveColumns(String)}, but also says what happens
+     * when there are fewer components than columns would fit: keep the
+     * empty columns, or stretch the components to fill the row.
+     *
+     * @param minimumColumnWidth a CSS length, e.g. "240px" or "15rem"
+     * @param emptyColumns       keep or collapse the columns left empty
+     */
+    public void setResponsiveColumns(String minimumColumnWidth, EmptyColumns emptyColumns) {
+        setTemplateColumns("repeat(%s, minmax(min(100%%, %s), 1fr))"
+                .formatted(emptyColumns.repeatKeyword, minimumColumnWidth));
     }
 
     /**
@@ -191,18 +229,31 @@ public class CssGrid extends Div {
      * @param maxColumns         the maximum number of columns
      */
     public void setResponsiveColumns(String minimumColumnWidth, int maxColumns) {
+        setResponsiveColumns(minimumColumnWidth, maxColumns, EmptyColumns.KEEP);
+    }
+
+    /**
+     * Like {@link #setResponsiveColumns(String, int)}, but also says what
+     * happens when there are fewer components than columns would fit.
+     *
+     * @param minimumColumnWidth a CSS length, e.g. "240px" or "15rem"
+     * @param maxColumns         the maximum number of columns
+     * @param emptyColumns       keep or collapse the columns left empty
+     * @see #setResponsiveColumns(String, EmptyColumns)
+     */
+    public void setResponsiveColumns(String minimumColumnWidth, int maxColumns, EmptyColumns emptyColumns) {
         if (maxColumns < 1) {
             throw new IllegalArgumentException("maxColumns must be at least 1, was " + maxColumns);
         }
-        String min = "min(100%%, %s)".formatted(minimumColumnWidth);
+        String min;
         if (maxColumns > 1) {
             // A column is never narrower than 1/max of the width the gaps leave
-            min = "max(%s, (100%% - %d * var(%s, 0px)) / %d)"
-                    .formatted(min, maxColumns - 1, COLUMN_GAP_PROPERTY, maxColumns);
+            min = "max(min(100%%, %s), (100%% - %d * var(%s, 0px)) / %d)"
+                    .formatted(minimumColumnWidth, maxColumns - 1, COLUMN_GAP_PROPERTY, maxColumns);
         } else {
             min = "100%";
         }
-        setTemplateColumns("repeat(auto-fill, minmax(%s, 1fr))".formatted(min));
+        setTemplateColumns("repeat(%s, minmax(%s, 1fr))".formatted(emptyColumns.repeatKeyword, min));
     }
 
     /**
