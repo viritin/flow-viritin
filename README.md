@@ -1,9 +1,12 @@
 [![Published on Vaadin  Directory](https://img.shields.io/badge/Vaadin%20Directory-published-00b4f0.svg)](https://vaadin.com/directory/component/flow-viritin)
 [![Stars on vaadin.com/directory](https://img.shields.io/vaadin-directory/star/flow-viritin.svg)](https://vaadin.com/directory/component/flow-viritin)
+[![Documentation](https://img.shields.io/badge/docs-viritin.github.io-00b4f0.svg)](https://viritin.github.io/flow-viritin/)
 
 # Flow Viritin
 
 A similar helper library as "old Viritin" was for Vaadin 8 and earlier. See [the Directory page](https://vaadin.com/directory/component/flow-viritin) for more details. Tries to add missing features, fix some issues in the core components and to work as an agile arena to test new potential features for Vaadin.
+
+📖 **Documentation: https://viritin.github.io/flow-viritin/** (work in progress: it does not cover everything yet, see [Documentation](#documentation) for other sources)
 
 *Version matrix:*
  * 3.10.0+ requires 25.4+
