@@ -25,12 +25,21 @@ The library covers several areas:
 
 ### Version compatibility
 
-| Viritin | Vaadin |
-|---------|--------|
-| 3.x     | 25.0+  |
-| 2.16+   | 24.8+  |
-| 2.x     | 24     |
-| 1.7.1+  | 23.3+  |
+| Viritin | Vaadin | Notes |
+|---------|--------|-------|
+| 3.10.0+ | 25.4+  | |
+| 3.9.0+  | 25.3+  | |
+| 3.6.0+  | 25.2+  | |
+| 3.2.0+  | 25.0+  | Entry level Aura theme support (ToggleButton, CSS property enums for Aura and the base Vaadin theme) |
+| 3.0.0+  | 25.0+  | |
+| 2.16.0+ | 24.8+  | Some features are incompatible with older Vaadin versions |
+| 2.13.0+ | 24     | Markdown is rendered in the browser with markdown-it, no flexmark dependency |
+| 2.x     | 24     | |
+| 1.7.1+  | 23.3+  | |
+| 0.9.0   | 22+    | |
+| 0.4.0   | 14     | |
+
+For Vaadin 8 and 7, use the [old Viritin add-on](https://vaadin.com/directory/component/viritin).
 
 ### Source code & issues
 
