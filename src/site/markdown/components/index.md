@@ -48,7 +48,10 @@ hit the server only when the user pauses typing. See the
 * **RichText** -- Display HTML or Markdown content.
 * **CustomLayout** -- Render raw HTML while placing Vaadin components inside.
 * **BorderLayout** -- Swing-style layout implemented with CSS Grid.
-* **PagingGrid** -- Traditional paging for Grid.
+* **[PagingGrid](paging-grid.html)** -- Traditional paging for Grid, with an
+  optional total count and a customisable pagination bar.
+* **[PaginationBar](pagination-bar.html)** -- The paging bar of PagingGrid as a
+  standalone component, for paging any content such as a list of cards.
 * **DefaultButton** -- Primary styling and a click on ENTER, for the one
   action a view is for. The shortcut survives reattaching without stacking, and
   `setEnterShortcutEnabled(false)` turns it off when two of these share a view.
