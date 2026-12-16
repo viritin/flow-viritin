@@ -1,10 +1,12 @@
 package org.vaadin.firitin.appframework;
 
+import com.vaadin.flow.component.AttachEvent;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.HasComponents;
 import com.vaadin.flow.component.HasText;
 import com.vaadin.flow.component.applayout.AppLayout;
 import com.vaadin.flow.component.applayout.DrawerToggle;
+import com.vaadin.flow.component.dependency.StyleSheet;
 import com.vaadin.flow.component.html.Footer;
 import com.vaadin.flow.component.html.H1;
 import com.vaadin.flow.component.html.H2;
@@ -26,7 +28,98 @@ import java.util.WeakHashMap;
  * Opinionated helpers and defaults for Vaadin {@link AppLayout}. Provides subviews and
  * a slot for view specific components in navbar (will be automatically cleaned up on navigation).
  */
+@StyleSheet("context://assets/org/vaadin/firitin/components/app-layout.css")
 public abstract class VAppLayout extends AppLayout implements AfterNavigationObserver {
+
+    // Latency compensation for navigation from the menu. A SideNav item
+    // navigates on the server, so nothing moved until the response came back:
+    // on a slow link a click or a tap seemed to do nothing for a moment. On the
+    // click, the item is marked "nav-pending" at once, and the layout too, which
+    // the stylesheet uses to show the item as the current one and to start
+    // dimming the old view. Both marks go as soon as the new view is in (the
+    // content changes and the item becomes current), when the round trip ends
+    // without that (Vaadin's connection state returns to "connected": a refused
+    // or rerouted navigation), or after a timeout should neither happen.
+    // Client-only attributes on purpose: the [current] state the SideNav owns is
+    // left alone, so a navigation that goes elsewhere cannot leave a stale
+    // highlight behind.
+    //
+    // Subclasses can mark their own navigation items through
+    // this.__viritinNav.mark(item, attribute), where attribute is the one the
+    // item gets once it is current (MobileMainLayout's bottom bar does). A layout
+    // that keeps a wrapper in the content area and swaps views inside it marks
+    // the wrapper with the "viritin-content-frame" class, so the arrival of the
+    // new view is noticed inside it.
+    private static final String NAV_PENDING_JS = """
+        const layout = this;
+        if (layout.__viritinNav) return;
+        let timer;
+        let pending, currentAttribute;
+        const clear = () => {
+          clearTimeout(timer);
+          pending = null;
+          itemArrived.disconnect();
+          contentArrived.disconnect();
+          layout.removeAttribute('nav-pending');
+          layout.querySelectorAll('[nav-pending]')
+              .forEach(item => item.removeAttribute('nav-pending'));
+        };
+        // Marks the item and the layout until the item gets the attribute that
+        // says it is current. A SideNav item sets [current] itself a moment
+        // after the view has arrived, once the location has changed, and
+        // clearing at the view's arrival flashed the old item as current for a
+        // frame. So when the view is in (or the round trip is over) without the
+        // item being current, the marks stay a little longer, for a navigation
+        // that went elsewhere or nowhere.
+        const mark = (item, attribute) => {
+          if (!layout.hasAttribute('nav-feedback')) return;
+          clear();
+          pending = item;
+          currentAttribute = attribute;
+          item.setAttribute('nav-pending', '');
+          layout.setAttribute('nav-pending', '');
+          timer = setTimeout(clear, 10000);
+          // the view replaces the content element, or arrives in a frame kept there
+          contentArrived.observe(layout, { childList: true });
+          const content = Array.from(layout.children).find(c => !c.hasAttribute('slot'));
+          if (content && content.classList.contains('viritin-content-frame')) {
+            contentArrived.observe(content, { childList: true });
+          }
+          itemArrived.observe(item, { attributes: true, attributeFilter: [attribute] });
+        };
+        const settle = () => {
+          if (!pending) return;
+          if (pending.hasAttribute(currentAttribute)) {
+            clear();
+          } else {
+            clearTimeout(timer);
+            timer = setTimeout(clear, 300);
+          }
+        };
+        const itemArrived = new MutationObserver(settle);
+        const contentArrived = new MutationObserver(settle);
+        layout.__viritinNav = { mark, settle };
+        layout.addEventListener('click', e => {
+          if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          // A SideNav item's own link, not its expand toggle
+          const path = e.composedPath();
+          const sideItem = path.find(node => node.localName === 'vaadin-side-nav-item');
+          if (!sideItem) return;
+          const own = path.find(node => node.localName === 'a' && node.getRootNode().host === sideItem);
+          if (own && sideItem.path != null && !sideItem.disabled && !sideItem.current
+              && !sideItem.target && !sideItem.routerIgnore) {
+            mark(sideItem, 'current');
+          }
+        }, true);
+        const state = window.Vaadin && window.Vaadin.connectionState;
+        if (state && state.addStateChangeListener) {
+          state.addStateChangeListener((previous, current) => {
+            if (current === 'connected') settle();
+          });
+        }
+        """;
+
+    private boolean navigationFeedback = true;
 
     private AdvancedSideNav menu;
     private Footer drawerFooter;
@@ -39,6 +132,45 @@ public abstract class VAppLayout extends AppLayout implements AfterNavigationObs
 
     public VAppLayout() {
         setPrimarySection(Section.DRAWER);
+        getElement().setAttribute("nav-feedback", navigationFeedback);
+    }
+
+    @Override
+    protected void onAttach(AttachEvent attachEvent) {
+        super.onAttach(attachEvent);
+        // Re-runs on each attach; an internal guard keeps it from stacking
+        // duplicate listeners.
+        getElement().executeJs(NAV_PENDING_JS);
+    }
+
+    /**
+     * Enables or disables the immediate feedback on navigation from the menu
+     * ("latency compensation"), enabled by default. When the user clicks a
+     * menu item, the item is shown as the current one and the old view starts
+     * to fade out right away, in the browser, without waiting for the server.
+     * On a slow connection this tells the user that the click was registered.
+     * The effect ends when the new view arrives, or when the navigation is
+     * refused or goes elsewhere.
+     * <p>
+     * The look can be tuned with CSS: the layout and the clicked item have the
+     * {@code nav-pending} attribute while the navigation is pending, and the
+     * {@code --viritin-nav-pending-opacity} custom property (default 0.2) sets
+     * how far the old view fades.
+     * </p>
+     *
+     * @param navigationFeedback true to enable, false to disable
+     */
+    public void setNavigationFeedback(boolean navigationFeedback) {
+        this.navigationFeedback = navigationFeedback;
+        getElement().setAttribute("nav-feedback", navigationFeedback);
+    }
+
+    /**
+     * @return true if the immediate feedback on navigation is enabled
+     * @see #setNavigationFeedback(boolean)
+     */
+    public boolean isNavigationFeedback() {
+        return navigationFeedback;
     }
 
     /**

@@ -146,34 +146,15 @@ public class MobileLayout extends MobileMainLayout {
 ### Instant feedback on navigation (latency compensation)
 
 In Vaadin, navigation happens on the server. On a slow connection, e.g. a phone
-on mobile data, nothing would move between the tap and the server's response,
-and the tap looks like it did nothing. `MobileMainLayout` responds in the
-browser at once, without waiting for the round trip:
+on mobile data, a tap would seem to do nothing until the server responds.
+Like [`MainLayout`](index.html), `MobileMainLayout` responds in the browser at
+once. The tapped item, in the bottom bar or in the drawer's menu, takes over
+the highlight right away, and the old view starts to fade out until the new
+one arrives.
 
-* the tapped item, in the bottom bar or the drawer's menu, is shown as the
-  current one immediately, and the previously current item gives up its
-  highlight, and
-* the old view starts to fade out. Most of the fade happens right away, and the
-  rest deepens while the wait goes on. On a fast connection the new view
-  replaces the old one before the fade gets far.
-
-The effect ends as soon as the new view arrives. It also ends if the
-navigation is refused or rerouted (e.g. by a `BeforeEnterObserver`), when the
-round trip is over without the tapped item becoming current, and after a
-timeout of 10 seconds in any case. The effect uses only client-side attributes,
-so a cancelled navigation cannot leave a stale highlight behind. Nothing needs
-to be configured.
-
-The effect is driven by a `nav-pending` attribute: it is on the layout
-(`vaadin-app-layout`) and on the tapped item while the navigation is pending.
-To tune it, override the rules in your own stylesheet. For example, this keeps
-the old view fully visible and only moves the highlight:
-
-```css
-vaadin-app-layout[nav-pending] .mobile-content {
-    opacity: 1;
-}
-```
+The bottom bar takes part in this too. Turning the feedback off with
+`setNavigationFeedback(false)` and tuning it with CSS work as described in the
+[MainLayout documentation](index.html).
 
 ### Theming
 

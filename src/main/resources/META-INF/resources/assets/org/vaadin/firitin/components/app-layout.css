@@ -1,0 +1,36 @@
+/*
+ * Immediate feedback on navigation from the menu ("latency compensation") of
+ * VAppLayout / MainLayout, see VAppLayout.NAV_PENDING_JS. From the click until
+ * the server has answered, the layout and the clicked item carry the
+ * client-only [nav-pending] attribute: the item looks current at once, the
+ * current one gives it up, and the old view starts to dim. A quick navigation
+ * replaces the view before the fade gets far. Turned off with
+ * setNavigationFeedback(false), which removes [nav-feedback].
+ *
+ * The content area is the app layout's child without a slot.
+ */
+vaadin-app-layout[nav-feedback] > :not([slot]) {
+    transition: opacity 0.15s ease;
+}
+
+vaadin-app-layout[nav-pending] > :not([slot]) {
+    opacity: var(--viritin-nav-pending-opacity, 0.2);
+    /* ease-out: most of the fade happens at once, so the click shows; the rest
+       deepens while the wait goes on */
+    transition: opacity 0.8s ease-out;
+}
+
+/* The clicked SideNav item looks current at once and the current one gives it
+   up. The custom properties are the ones the themes use for [current]; Aura's
+   values, Lumo's as fallbacks. */
+vaadin-side-nav-item[nav-pending]::part(content) {
+    --vaadin-side-nav-item-background: var(--aura-surface-color, var(--lumo-primary-color-10pct)) padding-box;
+    --vaadin-side-nav-item-text-color: var(--aura-accent-text-color, var(--lumo-primary-text-color));
+    --vaadin-side-nav-item-border-color: var(--vaadin-border-color-secondary, transparent);
+}
+
+vaadin-app-layout[nav-pending] vaadin-side-nav-item[current]:not([nav-pending])::part(content) {
+    --vaadin-side-nav-item-background: transparent;
+    --vaadin-side-nav-item-text-color: var(--vaadin-text-color-secondary, var(--lumo-secondary-text-color));
+    --vaadin-side-nav-item-border-color: transparent;
+}

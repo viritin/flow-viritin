@@ -113,6 +113,44 @@ automatically when you navigate away, so each view manages only its own.
 with a breadcrumb-style title, and `closeSubView()` pops back. Handy for
 master–detail flows that should not get their own route.
 
+### Instant feedback on navigation (latency compensation)
+
+In Vaadin, navigation happens on the server. On a slow connection, nothing would
+move between the click on a menu item and the server's response, and the click
+looks like it did nothing. The layout responds in the browser at once, without
+waiting for the round trip:
+
+* the clicked menu item is shown as the current one immediately, and the
+  previously current item gives up its highlight, and
+* the old view starts to fade out. Most of the fade happens right away, and the
+  rest deepens while the wait goes on. On a fast connection the new view
+  replaces the old one before the fade gets far.
+
+The effect ends as soon as the new view arrives. It also ends if the
+navigation is refused or rerouted (e.g. by a `BeforeEnterObserver`), and after a
+timeout of 10 seconds in any case. The effect uses only client-side
+attributes, so a cancelled navigation cannot leave a stale highlight behind.
+
+It is on by default (in `MainLayout` and any other `VAppLayout`). To turn it
+off:
+
+```java
+setNavigationFeedback(false);
+```
+
+To tune the look, use CSS. The `--viritin-nav-pending-opacity` custom property
+sets how far the old view fades (default `0.2`). For example, `1` keeps the
+view fully visible and only moves the highlight:
+
+```css
+html {
+    --viritin-nav-pending-opacity: 0.6;
+}
+```
+
+For bigger changes, the layout (`vaadin-app-layout`) and the clicked item have
+the `nav-pending` attribute while the navigation is pending.
+
 ### Going mobile
 
 For phone-first applications, [`MobileMainLayout`](mobile-main-layout.html)
