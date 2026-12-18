@@ -4,6 +4,7 @@ import com.vaadin.flow.component.ClientCallable;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.HasText;
 import com.vaadin.flow.component.Tag;
+import com.vaadin.flow.component.dependency.JsModule;
 import com.vaadin.flow.component.grid.dataview.GridDataView;
 import com.vaadin.flow.component.grid.dataview.GridLazyDataView;
 import com.vaadin.flow.component.grid.dataview.GridListDataView;
@@ -311,7 +312,11 @@ public class TreeTable<T> extends VGrid<T> {
         }
     }
 
+    // TreeTable extends the plain Grid, so the import TreeGrid declares for
+    // the toggle is not in effect here. Without this the element is missing
+    // from an optimized production bundle unless the app also uses TreeGrid.
     @Tag("vaadin-grid-tree-toggle")
+    @JsModule("@vaadin/grid/src/vaadin-grid-tree-toggle.js")
     public class HierarchyColumnWrapper extends Component
             implements HasText {
 
