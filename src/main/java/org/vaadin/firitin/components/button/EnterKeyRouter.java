@@ -9,18 +9,24 @@ import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.popover.Popover;
 import com.vaadin.flow.dom.DomEvent;
+import com.vaadin.flow.dom.DomListenerRegistration;
 import com.vaadin.flow.dom.Element;
+import com.vaadin.flow.internal.StateNode;
 import com.vaadin.flow.internal.nodefeature.ElementData;
 
 import java.io.Serializable;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
 
 /**
  * Decides which {@link DefaultButton} a press of ENTER clicks, one router for
@@ -65,11 +71,10 @@ final class EnterKeyRouter implements Serializable {
     private final UI ui;
     private final Set<DefaultButton> buttons = new LinkedHashSet<>();
 
+    private DomListenerRegistration listener;
+
     private EnterKeyRouter(UI ui) {
         this.ui = ui;
-        // Heard also from a dialog whose modality makes the page inert for the server
-        ui.getElement().addEventListener("keydown", this::enterPressed)
-                .setFilter(FILTER).addEventDataElement(FOCUSED).allowInert();
     }
 
     static EnterKeyRouter of(UI ui) {
@@ -83,10 +88,20 @@ final class EnterKeyRouter implements Serializable {
 
     void add(DefaultButton button) {
         buttons.add(button);
+        if (listener == null) {
+            // Heard also from a dialog whose modality makes the page inert for the server
+            listener = ui.getElement().addEventListener("keydown", this::enterPressed)
+                    .setFilter(FILTER).addEventDataElement(FOCUSED).allowInert();
+        }
     }
 
+    /** Without buttons the key is not listened to, so that it does not make requests for nothing. */
     void remove(DefaultButton button) {
         buttons.remove(button);
+        if (buttons.isEmpty() && listener != null) {
+            listener.remove();
+            listener = null;
+        }
     }
 
     private void enterPressed(DomEvent event) {
@@ -101,11 +116,13 @@ final class EnterKeyRouter implements Serializable {
         if (boundary == null && hasOpenModalDialog()) {
             return Optional.empty();
         }
+        // Buttons share their ancestors: each part of the page is searched for fields once for a key
+        Map<StateNode, Boolean> hasField = new HashMap<>();
         List<Candidate> candidates = new ArrayList<>();
         for (DefaultButton button : buttons) {
             if (button.isEnterShortcutEnabled() && button.isEnabled() && isShown(button)
                     && Objects.equals(boundary, boundaryOf(button.getElement()))) {
-                Element scope = scopeOf(button);
+                Element scope = scopeOf(button, hasField);
                 candidates.add(new Candidate(button, scope, depth(scope)));
             }
         }
@@ -131,11 +148,16 @@ final class EnterKeyRouter implements Serializable {
 
     /** The part of the page in which ENTER is for this button. */
     Element scopeOf(DefaultButton button) {
+        return scopeOf(button, new HashMap<>());
+    }
+
+    private Element scopeOf(DefaultButton button, Map<StateNode, Boolean> hasField) {
         if (button.getExplicitEnterScope() != null) {
             return button.getExplicitEnterScope().getElement();
         }
         for (Element ancestor = button.getElement().getParent(); ancestor != null; ancestor = ancestor.getParent()) {
-            if (ancestor.equals(ui.getElement()) || isBoundary(ancestor) || hasField(ancestor)) {
+            if (ancestor.equals(ui.getElement()) || isBoundary(ancestor)
+                    || hasField.computeIfAbsent(ancestor.getNode(), EnterKeyRouter::hasField)) {
                 return ancestor;
             }
         }
@@ -153,16 +175,10 @@ final class EnterKeyRouter implements Serializable {
     }
 
     private boolean hasOpenModalDialog() {
-        AtomicBoolean found = new AtomicBoolean();
-        ui.getElement().getNode().visitNodeTree(node -> {
-            if (!found.get() && node.hasFeature(ElementData.class)) {
-                found.set(Element.get(node).getComponent()
-                        .filter(c -> c instanceof Dialog dialog && dialog.isOpened()
-                                && dialog.getModality() != ModalityMode.MODELESS)
-                        .isPresent());
-            }
-        });
-        return found.get();
+        return anyElement(ui.getElement().getNode(), element -> element.getComponent()
+                .filter(c -> c instanceof Dialog dialog && dialog.isOpened()
+                        && dialog.getModality() != ModalityMode.MODELESS)
+                .isPresent());
     }
 
     /** What a scope never reaches out of. */
@@ -170,14 +186,22 @@ final class EnterKeyRouter implements Serializable {
         return element.getComponent().filter(c -> c instanceof Dialog || c instanceof Popover).isPresent();
     }
 
-    private static boolean hasField(Element element) {
-        AtomicBoolean found = new AtomicBoolean();
-        element.getNode().visitNodeTree(node -> {
-            if (!found.get() && node.hasFeature(ElementData.class) && isField(Element.get(node))) {
-                found.set(true);
+    private static boolean hasField(StateNode node) {
+        return anyElement(node, EnterKeyRouter::isField);
+    }
+
+    /** Searches the node and what is under it, virtual children too, until one matches. */
+    private static boolean anyElement(StateNode root, Predicate<Element> test) {
+        Deque<StateNode> stack = new ArrayDeque<>();
+        stack.push(root);
+        while (!stack.isEmpty()) {
+            StateNode node = stack.pop();
+            if (node.hasFeature(ElementData.class) && test.test(Element.get(node))) {
+                return true;
             }
-        });
-        return found.get();
+            node.forEachChild(stack::push);
+        }
+        return false;
     }
 
     /** Also a field made as a Composite, which shares its element with what it wraps. */
