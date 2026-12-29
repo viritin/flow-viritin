@@ -73,7 +73,12 @@ public class VaadinPage implements BeforeEachCallback, AfterEachCallback {
     private static synchronized Browser browser() {
         if (browser == null) {
             Playwright playwright = Playwright.create();
-            browser = playwright.chromium().launch();
+            // -Dviritin.it.browser=firefox or webkit to try the others
+            browser = switch (System.getProperty("viritin.it.browser", "chromium")) {
+                case "firefox" -> playwright.firefox().launch();
+                case "webkit" -> playwright.webkit().launch();
+                default -> playwright.chromium().launch();
+            };
             Runtime.getRuntime().addShutdownHook(new Thread(playwright::close));
         }
         return browser;

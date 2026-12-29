@@ -4,10 +4,23 @@ import com.vaadin.flow.component.*;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 
+import java.util.Optional;
+
 /**
- * A Button to use for primary actions, like saving. Styled accordingly and contains
- * a keyboard shortcut with ENTER.
- * 
+ * A Button to use for primary actions, like saving. Styled accordingly, and
+ * clicked by ENTER where the key belongs to it.
+ * <p>
+ * The key works where it would in a native form: in the fields that belong
+ * with the button, but not on another button, a link or in a text area, which
+ * use the key themselves. What belongs with the button is found out by itself:
+ * the smallest part of the page that holds the button together with a field, a
+ * dialog or a popover at most. So two forms on one page each get their own
+ * ENTER, and a button on a page without fields is clicked wherever the key is
+ * pressed. Where that is not right, {@link #setEnterScope(Component)} says it.
+ * <p>
+ * Earlier versions listened to ENTER on the whole page, whatever
+ * had the focus. {@link #setLegacyEnterShortcut(boolean)} brings that back.
+ *
  * @author mstahv
  */
 public class DefaultButton extends VButton {
@@ -155,7 +168,7 @@ public class DefaultButton extends VButton {
     /**
      * Tells whether this button is clicked by the ENTER key.
      *
-     * @return true when the ENTER shortcut is (or will be, on attach) registered
+     * @return true when the button listens to ENTER
      */
     public boolean isEnterShortcutEnabled() {
         return enterShortcutEnabled;
@@ -163,44 +176,143 @@ public class DefaultButton extends VButton {
 
     /**
      * Controls whether this button is clicked by the ENTER key. On by default,
-     * which is the point of the class — but two DefaultButtons in one view means
-     * one keypress clicking both, so a form that shares its view (or its popover)
-     * with another can switch its own shortcut off.
+     * which is the point of the class.
      *
      * @param enterShortcutEnabled true to click this button on ENTER
      */
     public void setEnterShortcutEnabled(boolean enterShortcutEnabled) {
         this.enterShortcutEnabled = enterShortcutEnabled;
-        if (!enterShortcutEnabled && enterShortcut != null) {
-            enterShortcut.remove();
-            enterShortcut = null;
-        } else if (enterShortcutEnabled) {
-            hookEnterListener();
+        applyEnterHandling();
+    }
+
+    /**
+     * Sets the part of the page in which ENTER clicks this button, in place
+     * of the one found by itself: the smallest that holds the button together
+     * with a field. The UI as the scope makes it the button of the whole page.
+     *
+     * @param scope the component to press ENTER in, or null for the default
+     */
+    public void setEnterScope(Component scope) {
+        this.enterScope = scope;
+    }
+
+    /**
+     * Sets the part of the page in which ENTER clicks this button.
+     *
+     * @param scope the component to press ENTER in, or null for the default
+     * @return this button
+     * @see #setEnterScope(Component)
+     */
+    public DefaultButton withEnterScope(Component scope) {
+        setEnterScope(scope);
+        return this;
+    }
+
+    /**
+     * Gets the part of the page in which ENTER clicks this button right now:
+     * the one set, or else the one found by itself.
+     *
+     * @return the scope, or empty while the button is not attached or it
+     *         listens the legacy way
+     */
+    public Optional<Component> getEnterScope() {
+        if (isLegacyEnterShortcut()) {
+            return Optional.empty();
         }
+        return getUI().map(ui -> EnterKeyRouter.of(ui).scopeOf(this))
+                .flatMap(com.vaadin.flow.dom.Element::getComponent);
+    }
+
+    Component getExplicitEnterScope() {
+        return enterScope;
+    }
+
+    /**
+     * Tells whether this button listens to ENTER the way earlier versions did.
+     *
+     *
+     * @return true when ENTER anywhere on the page clicks this button
+     * @see #setLegacyEnterShortcut(boolean)
+     */
+    public boolean isLegacyEnterShortcut() {
+        return legacyEnterShortcut != null ? legacyEnterShortcut : legacyEnterShortcutDefault;
+    }
+
+    /**
+     * Makes this button listen to ENTER the way earlier versions did:
+     * with a shortcut on the whole page, whatever has the focus. Then also
+     * another DefaultButton on the page is clicked by the same key, and so is
+     * this one when the key is pressed on another button or in a text area.
+     * For an application that counts on the old behaviour until it is changed.
+     *
+     * @param legacy true to listen on the whole page
+     * @see #setLegacyEnterShortcutDefault(boolean)
+     */
+    public void setLegacyEnterShortcut(boolean legacy) {
+        this.legacyEnterShortcut = legacy;
+        applyEnterHandling();
+    }
+
+    /**
+     * Sets how the buttons listen to ENTER that have not been told otherwise
+     * with {@link #setLegacyEnterShortcut(boolean)}, for the whole application.
+     * Call it at startup: it applies to the buttons attached after it.
+     *
+     * @param legacy true to listen on the whole page, as earlier versions did
+     */
+    public static void setLegacyEnterShortcutDefault(boolean legacy) {
+        legacyEnterShortcutDefault = legacy;
     }
 
     @Override
     protected void onAttach(AttachEvent attachEvent) {
         super.onAttach(attachEvent);
-        if (enterShortcutEnabled) {
-            hookEnterListener();
+        applyEnterHandling();
+    }
+
+    @Override
+    protected void onDetach(DetachEvent detachEvent) {
+        // The one joined on attach: when a session ends, the UI is not there to ask any more
+        if (router != null) {
+            router.remove(this);
+            router = null;
+        }
+        super.onDetach(detachEvent);
+    }
+
+    /** Listens to ENTER the way the settings say now, if attached. */
+    private void applyEnterHandling() {
+        UI ui = getUI().orElse(null);
+        if (ui == null) {
+            return;
+        }
+        boolean legacy = isLegacyEnterShortcut();
+        router = EnterKeyRouter.of(ui);
+        if (legacy) {
+            router.remove(this);
+        } else {
+            router.add(this);
+        }
+        if (legacy && enterShortcutEnabled) {
+            /*
+               At most one registration: each call of addClickShortcut registers
+               a new one, and the registration survives a detach on its own.
+            */
+            if (enterShortcut == null) {
+                enterShortcut = addClickShortcut(Key.ENTER);
+            }
+        } else if (enterShortcut != null) {
+            enterShortcut.remove();
+            enterShortcut = null;
         }
     }
 
-    /*
-       At most one registration. This used to call addClickShortcut on every
-       attach, and each call registers a new shortcut — so a button that had been
-       detached and reattached (a form reopened in a popup, a row rebuilt) was
-       clicked several times by one press of ENTER. The registration survives
-       detach on its own; it only ever needs to be made once.
-    */
-    private void hookEnterListener() {
-        if (enterShortcut == null) {
-            enterShortcut = addClickShortcut(Key.ENTER);
-        }
-    }
+    private static volatile boolean legacyEnterShortcutDefault = false;
 
+    private Boolean legacyEnterShortcut;
+    private EnterKeyRouter router;
     private ShortcutRegistration enterShortcut;
     private boolean enterShortcutEnabled = true;
+    private Component enterScope;
 
 }
