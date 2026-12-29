@@ -18,7 +18,7 @@ import java.util.Optional;
  * ENTER, and a button on a page without fields is clicked wherever the key is
  * pressed. Where that is not right, {@link #setEnterScope(Component)} says it.
  * <p>
- * Earlier versions listened to ENTER on the whole page, whatever
+ * Before version 3.11 the button listened to ENTER on the whole page, whatever
  * had the focus. {@link #setLegacyEnterShortcut(boolean)} brings that back.
  *
  * @author mstahv
@@ -191,6 +191,7 @@ public class DefaultButton extends VButton {
      * with a field. The UI as the scope makes it the button of the whole page.
      *
      * @param scope the component to press ENTER in, or null for the default
+     * @since 3.11
      */
     public void setEnterScope(Component scope) {
         this.enterScope = scope;
@@ -202,6 +203,7 @@ public class DefaultButton extends VButton {
      * @param scope the component to press ENTER in, or null for the default
      * @return this button
      * @see #setEnterScope(Component)
+     * @since 3.11
      */
     public DefaultButton withEnterScope(Component scope) {
         setEnterScope(scope);
@@ -214,6 +216,7 @@ public class DefaultButton extends VButton {
      *
      * @return the scope, or empty while the button is not attached or it
      *         listens the legacy way
+     * @since 3.11
      */
     public Optional<Component> getEnterScope() {
         if (isLegacyEnterShortcut()) {
@@ -228,18 +231,20 @@ public class DefaultButton extends VButton {
     }
 
     /**
-     * Tells whether this button listens to ENTER the way earlier versions did.
+     * Tells whether this button listens to ENTER the way it did before version
+     * 3.11.
      *
      *
      * @return true when ENTER anywhere on the page clicks this button
      * @see #setLegacyEnterShortcut(boolean)
+     * @since 3.11
      */
     public boolean isLegacyEnterShortcut() {
         return legacyEnterShortcut != null ? legacyEnterShortcut : legacyEnterShortcutDefault;
     }
 
     /**
-     * Makes this button listen to ENTER the way earlier versions did:
+     * Makes this button listen to ENTER the way it did before version 3.11:
      * with a shortcut on the whole page, whatever has the focus. Then also
      * another DefaultButton on the page is clicked by the same key, and so is
      * this one when the key is pressed on another button or in a text area.
@@ -247,6 +252,7 @@ public class DefaultButton extends VButton {
      *
      * @param legacy true to listen on the whole page
      * @see #setLegacyEnterShortcutDefault(boolean)
+     * @since 3.11
      */
     public void setLegacyEnterShortcut(boolean legacy) {
         this.legacyEnterShortcut = legacy;
@@ -258,7 +264,8 @@ public class DefaultButton extends VButton {
      * with {@link #setLegacyEnterShortcut(boolean)}, for the whole application.
      * Call it at startup: it applies to the buttons attached after it.
      *
-     * @param legacy true to listen on the whole page, as earlier versions did
+     * @param legacy true to listen on the whole page, as before version 3.11
+     * @since 3.11
      */
     public static void setLegacyEnterShortcutDefault(boolean legacy) {
         legacyEnterShortcutDefault = legacy;
