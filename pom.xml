@@ -137,6 +137,14 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- Newer than the one DramaFinder brings -->
+        <dependency>
+            <groupId>com.microsoft.playwright</groupId>
+            <artifactId>playwright</artifactId>
+            <version>1.66.1</version>
+            <scope>test</scope>
+        </dependency>
+
         <dependency>
             <groupId>org.vaadin.addons</groupId>
             <artifactId>dramafinder</artifactId>
