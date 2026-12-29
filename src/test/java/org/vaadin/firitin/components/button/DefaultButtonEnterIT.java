@@ -108,6 +108,8 @@ public class DefaultButtonEnterIT {
         Locator due = input("first-due");
         due.focus();
         page().keyboard().type("2/1/2026");
+        // Typing opens the calendar, as a person would see
+        assertThat(page().locator("vaadin-date-picker-overlay-content")).isVisible();
         page().keyboard().press("Enter");
         assertLog("saved first: , due 2026-01-02");
     }
@@ -209,9 +211,11 @@ public class DefaultButtonEnterIT {
     @Test
     public void aFormAddedAgainSavesOnce() {
         button("Remove the first form and add it again").click();
+        // Moving the form takes the focus from its fields, so not before it is done
+        assertThat(page().locator("#log")).containsText("first form added again");
         input("first-name").fill("Ada");
         page().keyboard().press("Enter");
-        assertLog("saved first: Ada");
+        assertLog("first form added again", "saved first: Ada");
     }
 
     /** An overlay moves the focus to what it highlights a moment after opening. */
@@ -236,9 +240,8 @@ public class DefaultButtonEnterIT {
      * first and waits for the mark, so that a click still on its way is seen too.
      */
     private void assertLog(String... lines) {
-        // An overlay left open would take the click
-        page().keyboard().press("Escape");
-        button("Mark the log").click();
+        // Not a click of the mouse: an overlay left open would be in its way, and it would move the focus
+        page().locator("#mark").dispatchEvent("click");
         String expected = String.join("\n", lines);
         assertThat(page().locator("#log")).hasText(
                 (expected.isEmpty() ? "" : expected + "\n") + "mark\n",

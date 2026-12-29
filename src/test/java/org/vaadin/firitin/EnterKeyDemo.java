@@ -76,7 +76,7 @@ abstract class EnterKeyDemo extends VerticalLayout {
                 | 16 | Open the dialog, tab to **Cancel dialog**, press ENTER | "cancelled dialog" only |
                 | 17 | Open the confirmation, press ENTER at once | "confirmed" |
                 | 18 | Open the popover, type in its field, press ENTER | "saved popover" only |
-                | 19 | Click **Remove the first form and add it again**, then do step 1 | saved once |
+                | 19 | Click **Remove the first form and add it again**, then do step 1 | "first form added again", then saved once |
                 """));
         add(first, new Form("second"));
         add(new TextField("A filter that belongs to no form") {{
@@ -94,8 +94,10 @@ abstract class EnterKeyDemo extends VerticalLayout {
                 new Button("Remove the first form and add it again", e -> {
                     remove(first);
                     addComponentAtIndex(3, first);
+                    log("first form added again");
                 }),
                 new Button("Mark the log", e -> log("mark")) {{
+                    setId("mark");
                     setTooltipText("For the automated test: a line that tells what came before it");
                 }}));
         add(new H3("Log"), log);

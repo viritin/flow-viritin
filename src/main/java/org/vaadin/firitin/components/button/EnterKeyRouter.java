@@ -91,9 +91,7 @@ final class EnterKeyRouter implements Serializable {
 
     private void enterPressed(DomEvent event) {
         Element focused = event.getEventDataElement(FOCUSED).orElse(ui.getElement());
-        // After the other changes of this request, so that a value typed just before the key is in
-        ui.beforeClientResponse(ui, context -> buttonFor(focused)
-                .ifPresent(button -> ComponentUtil.fireEvent(button, new ClickEvent<>(button))));
+        buttonFor(focused).ifPresent(button -> ComponentUtil.fireEvent(button, new ClickEvent<>(button)));
     }
 
     /** The button that ENTER clicks when pressed with the focus on the given element. */
